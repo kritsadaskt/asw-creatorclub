@@ -434,11 +434,6 @@ function AffiliateProjectList({ campaignKey }: AffiliatePageProps) {
         </div>
       )}
 
-      {/* ── STATIC MISSION IMAGE ── */}
-      <img src="/creatorclub/20260901_creator-boost-mission.webp" alt="Creator Boost Mission" className="w-full xl:w-4/5 mx-auto h-auto rounded-xl shadow-xl border border-border mb-7 hidden lg:block" />
-      <img src="/creatorclub/20260901_creator-boost-mission-m.webp" alt="Creator Boost Mission" className="w-full h-auto rounded-xl shadow-xl border border-border mb-7 block lg:hidden" />
-
-
       <div className="bg-white rounded-2xl shadow-xl border border-border p-6 lg:p-8">
 
         {isLoading ? (
