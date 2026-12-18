@@ -15,6 +15,7 @@ export async function exportCreatorsToXlsx(
     'นามสกุล': creator.lastName ?? '',
     'อีเมล': creator.email,
     'โทรศัพท์': creator.phone,
+    'Line ID': creator.lineId ?? '',
     'พื้นที่': creator.baseLocation,
     'จังหวัด': creator.province ?? '',
     'หมวดหมู่': creator.categories.join(', '),

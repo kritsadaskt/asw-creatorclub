@@ -14,6 +14,7 @@ import {
   DrawerTitle,
 } from '../ui/drawer';
 import { FaFacebook, FaInstagram, FaPhone, FaTiktok, FaXTwitter, FaYoutube } from 'react-icons/fa6';
+import { SiLine } from 'react-icons/si';
 import { Button } from '../shared/Button';
 import { Input } from '../shared/Input';
 import type { AffiliateLink, Campaign, CreatorProfile, Project } from '../../types';
@@ -821,6 +822,24 @@ export function CampaignEditor({ campaignKey }: CampaignEditorProps) {
                       {selectedCreator.phone || '-'}
                     </a>
                   </p>
+                </div>
+                <div>
+                  <label className="text-muted-foreground">Line ID</label>
+                  {selectedCreator.lineId ? (
+                    <p className="text-foreground flex items-center gap-2">
+                      <SiLine className="w-4 h-4 text-[#06C755]" />
+                      <a
+                        href={`https://line.me/ti/p/~${encodeURIComponent(selectedCreator.lineId)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-primary hover:underline"
+                      >
+                        {selectedCreator.lineId}
+                      </a>
+                    </p>
+                  ) : (
+                    <p className="text-muted-foreground">ยังไม่มีข้อมูล</p>
+                  )}
                 </div>
                 {isAswHouseholdType(selectedCreator.type) && (
                   <div>

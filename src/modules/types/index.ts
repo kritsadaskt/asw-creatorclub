@@ -25,6 +25,8 @@ export interface CreatorProfile {
   lastName?: string;
   dob?: string;
   phone: string;
+  /** Line user ID (`profiles.line_id`), stored without a leading `@`. */
+  lineId?: string;
   baseLocation: string;
   province?: string; // For when baseLocation is 'ต่างจังหวัด'
   /** Current address — house number (`profiles.address_house_no`). */

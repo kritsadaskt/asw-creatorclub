@@ -15,10 +15,18 @@ import SocialAccounts from '../layout/SocialAccounts';
 import { BASE_PATH } from '@/lib/publicPath';
 import { creatorApprovalBlockMessage, isCreatorLoginAllowed } from '@/lib/creator-approval';
 import { formatGenericErrorToast } from '../../utils/toast-error';
+import { lineIdError, normalizeLineId } from '../../utils/line-id';
 import { Switch } from '../ui/switch';
 import Link from 'next/link';
 import { supabase } from '../../utils/supabase';
-import provinces from '@/lib/provinces.json';
+import {
+  findDistrictByNameTh,
+  findProvinceByNameTh,
+  getDistrictOptionsByProvinceId,
+  getPostalCodeForSubDistrict,
+  getProvinceOptions,
+  getSubDistrictOptionsByDistrictId,
+} from '@/lib/thai-province-data';
 import { getCreatorTypes } from '../../utils/storage';
 import {
   registrationFlowForCreatorTypeKey,
@@ -45,6 +53,9 @@ function ageFromBirthYmd(birthYmd: string): number {
 }
 
 type SelectOption = { value: string; label: string };
+type AddressSelectOption = { value: string; label: string };
+
+const BANGKOK_PROVINCE_NAME = 'กรุงเทพมหานคร';
 
 interface RegisterSectionProps {
   onLogin: (id: string, role: 'creator' | 'admin' | 'marketing', redirectTo?: string) => void;
@@ -93,10 +104,17 @@ export function RegisterSection({
   const [name, setName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
+  const [lineId, setLineId] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [baseLocation, setBaseLocation] = useState('');
-  const [province, setProvince] = useState('');
+  const [addressHouseNo, setAddressHouseNo] = useState('');
+  const [addressVillage, setAddressVillage] = useState('');
+  const [addressSoi, setAddressSoi] = useState('');
+  const [addressRoad, setAddressRoad] = useState('');
+  const [addressProvince, setAddressProvince] = useState('');
+  const [addressDistrict, setAddressDistrict] = useState('');
+  const [addressSubDistrict, setAddressSubDistrict] = useState('');
+  const [addressPostalCode, setAddressPostalCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [projectOptions, setProjectOptions] = useState<ProjectGroup[]>([]);
@@ -156,6 +174,26 @@ export function RegisterSection({
   const [pageantYear, setPageantYear] = useState<string>('');
   const [birthdate, setBirthdate] = useState<string>(new Date('2008-01-01').toISOString().split('T')[0]);
   const age = useMemo(() => ageFromBirthYmd(birthdate), [birthdate]);
+
+  const provinceOptions = useMemo(() => getProvinceOptions(), []);
+  const selectedProvince = useMemo(
+    () => findProvinceByNameTh(addressProvince),
+    [addressProvince],
+  );
+  const districtOptions = useMemo(
+    () => (selectedProvince ? getDistrictOptionsByProvinceId(selectedProvince.id) : []),
+    [selectedProvince],
+  );
+  const selectedDistrict = useMemo(
+    () => findDistrictByNameTh(addressDistrict, selectedProvince?.id),
+    [addressDistrict, selectedProvince?.id],
+  );
+  const subDistrictOptions = useMemo(
+    () => (selectedDistrict ? getSubDistrictOptionsByDistrictId(selectedDistrict.id) : []),
+    [selectedDistrict],
+  );
+  const isBangkok = addressProvince === BANGKOK_PROVINCE_NAME;
+  const districtFieldLabel = isBangkok ? 'เขต' : 'อำเภอ/เขต';
 
   useEffect(() => {
     if (creatorTypesFromServer?.length) {
@@ -300,6 +338,8 @@ export function RegisterSection({
           return 'กรุณากรอกเบอร์โทรศัพท์ที่ถูกต้อง (10 หลัก)';
         }
         return '';
+      case 'lineId':
+        return lineIdError(value);
       case 'email':
         if (!value.trim()) return 'กรุณากรอกอีเมล';
         if (!emailRegex.test(value.trim())) {
@@ -319,11 +359,15 @@ export function RegisterSection({
         if (!value.trim()) return 'กรุณายืนยันรหัสผ่าน';
         if (value !== password) return 'รหัสผ่านไม่ตรงกัน';
         return '';
-      case 'baseLocation':
-        if (!value.trim()) return 'กรุณาเลือกจังหวัดที่คุณอยู่ปัจจุบัน';
+      case 'addressProvince':
+        if (!value.trim()) return 'กรุณาเลือกจังหวัด';
         return '';
-      case 'province':
-        if (!value.trim()) return 'กรุณากรอกจังหวัด';
+      case 'addressDistrict':
+        if (!value.trim()) {
+          return addressProvince === BANGKOK_PROVINCE_NAME
+            ? 'กรุณาเลือกเขต'
+            : 'กรุณาเลือกอำเภอ/เขต';
+        }
         return '';
       case 'projectName':
         if (!value.trim()) return 'กรุณาเลือกโครงการ';
@@ -355,6 +399,7 @@ export function RegisterSection({
     addError('name', validateField('name', name));
     addError('lastName', validateField('lastName', lastName));
     addError('phone', validateField('phone', phone));
+    addError('lineId', validateField('lineId', lineId));
     addError('email', validateField('email', email));
     addError('birthdate', validateField('birthdate', birthdate));
 
@@ -365,10 +410,8 @@ export function RegisterSection({
       addError('confirmPassword', validateField('confirmPassword', confirmPassword));
     }
 
-    addError('baseLocation', validateField('baseLocation', baseLocation));
-    if (baseLocation === 'ต่างจังหวัด') {
-      addError('province', validateField('province', province));
-    }
+    addError('addressProvince', validateField('addressProvince', addressProvince));
+    addError('addressDistrict', validateField('addressDistrict', addressDistrict));
 
     if (needsHouseholdProject || status === 'resident') {
       addError('projectName', validateField('projectName', projectName));
@@ -518,15 +561,16 @@ export function RegisterSection({
         }
       }
 
-      // Validate location
-      if (!baseLocation) {
-        setError('กรุณาเลือกจังหวัดที่คุณอยู่ปัจจุบัน');
+      if (!addressProvince.trim()) {
+        setError('กรุณาเลือกจังหวัด');
         setLoading(false);
         return;
       }
 
-      if (baseLocation === 'ต่างจังหวัด' && !province.trim()) {
-        setError('กรุณากรอกจังหวัดของคุณ');
+      if (!addressDistrict.trim()) {
+        setError(
+          addressProvince === BANGKOK_PROVINCE_NAME ? 'กรุณาเลือกเขต' : 'กรุณาเลือกอำเภอ/เขต',
+        );
         setLoading(false);
         return;
       }
@@ -547,8 +591,16 @@ export function RegisterSection({
         lastName: lastName.trim() || undefined,
         dob: birthdate || undefined,
         phone,
-        baseLocation,
-        province: baseLocation === 'ต่างจังหวัด' ? province : undefined,
+        lineId: normalizeLineId(lineId) || undefined,
+        baseLocation: addressProvince,
+        addressHouseNo: addressHouseNo.trim() || undefined,
+        addressVillage: addressVillage.trim() || undefined,
+        addressSoi: addressSoi.trim() || undefined,
+        addressRoad: addressRoad.trim() || undefined,
+        addressSubDistrict: addressSubDistrict.trim() || undefined,
+        addressDistrict: addressDistrict.trim() || undefined,
+        addressProvince,
+        addressPostalCode: addressPostalCode.trim() || undefined,
         categoryIds: creatorCategory.map((c) => c.value),
         categories: creatorCategory.map((c) => c.label),
         followers: 0,
@@ -794,6 +846,33 @@ export function RegisterSection({
               </div>
 
               <div className="flex flex-col md:flex-row gap-5">
+                <div className="w-full md:w-1/2">
+                  <Input
+                    label="Line ID"
+                    value={lineId}
+                    onChange={(value) => {
+                      setLineId(value);
+                      if (touchedFields.lineId) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          lineId: validateField('lineId', value),
+                        }));
+                      }
+                    }}
+                    placeholder="เช่น yourlineid"
+                    onBlur={() => {
+                      setTouchedFields((prev) => ({ ...prev, lineId: true }));
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        lineId: validateField('lineId', lineId),
+                      }));
+                    }}
+                    error={touchedFields.lineId ? fieldErrors.lineId : ''}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col md:flex-row gap-5">
               <div className="w-full md:w-1/2">
                   <Input
                     label="วันเกิด"
@@ -928,58 +1007,165 @@ export function RegisterSection({
 
               <div className="h-5"></div>
 
-              {/* Base Location */}
-              <div className="mb-5">
-                <h3 className="font-semibold text-primary mb-2">
-                  จังหวัดที่คุณอยู่ปัจจุบัน <span className="text-destructive">*</span>
-                </h3>
-                <Select
-                  instanceId="register-base-location"
-                  options={provinces.map((prov) => ({
-                    value: prov.provinceNameTh,
-                    label: prov.provinceNameTh,
-                  }))}
-                  value={baseLocation ? { value: baseLocation, label: baseLocation } : null}
-                  onChange={(option) => {
-                    const value = option ? option.value : '';
-                    setBaseLocation(value);
-                  }}
-                  placeholder="เลือกจังหวัด"
-                  classNamePrefix="react-select"
-                  isSearchable
-                />
-                {touchedFields.baseLocation && fieldErrors.baseLocation && (
-                  <p className="mt-1 text-xs text-destructive">
-                    {fieldErrors.baseLocation}
-                  </p>
-                )}
-              </div>
-
-              {baseLocation === 'ต่างจังหวัด' && (
+              <h3 className="font-semibold text-primary mb-2">ที่อยู่ปัจจุบัน</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5">
                 <Input
-                  label="จังหวัด"
-                  value={province}
-                  onChange={(value) => {
-                    setProvince(value);
-                    if (touchedFields.province) {
+                  label="บ้านเลขที่"
+                  value={addressHouseNo}
+                  onChange={setAddressHouseNo}
+                  placeholder="กรอกบ้านเลขที่"
+                />
+                <Input
+                  label="หมู่บ้าน"
+                  value={addressVillage}
+                  onChange={setAddressVillage}
+                  placeholder="กรอกหมู่บ้าน"
+                />
+                <Input
+                  label="ซอย"
+                  value={addressSoi}
+                  onChange={setAddressSoi}
+                  placeholder="กรอกซอย"
+                />
+                <Input
+                  label="ถนน"
+                  value={addressRoad}
+                  onChange={setAddressRoad}
+                  placeholder="กรอกถนน"
+                />
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="register-address-province" className="text-sm font-medium text-foreground">
+                    จังหวัด <span className="text-destructive">*</span>
+                  </label>
+                  <Select<AddressSelectOption>
+                    inputId="register-address-province"
+                    instanceId="register-address-province"
+                    options={provinceOptions}
+                    value={
+                      addressProvince
+                        ? { value: addressProvince, label: addressProvince }
+                        : null
+                    }
+                    onChange={(selected) => {
+                      const value = selected?.value ?? '';
+                      setAddressProvince(value);
+                      setAddressDistrict('');
+                      setAddressSubDistrict('');
+                      setAddressPostalCode('');
                       setFieldErrors((prev) => ({
                         ...prev,
-                        province: validateField('province', value),
+                        addressProvince: touchedFields.addressProvince
+                          ? validateField('addressProvince', value)
+                          : prev.addressProvince ?? '',
+                        addressDistrict: touchedFields.addressDistrict
+                          ? value === BANGKOK_PROVINCE_NAME
+                            ? 'กรุณาเลือกเขต'
+                            : 'กรุณาเลือกอำเภอ/เขต'
+                          : '',
                       }));
+                    }}
+                    onBlur={() => {
+                      setTouchedFields((prev) => ({ ...prev, addressProvince: true }));
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        addressProvince: validateField('addressProvince', addressProvince),
+                      }));
+                    }}
+                    placeholder="เลือกจังหวัด"
+                    classNamePrefix="react-select"
+                    isSearchable
+                    isClearable
+                  />
+                  {touchedFields.addressProvince && fieldErrors.addressProvince && (
+                    <p className="text-xs text-destructive">{fieldErrors.addressProvince}</p>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="register-address-district" className="text-sm font-medium text-foreground">
+                    {districtFieldLabel} <span className="text-destructive">*</span>
+                  </label>
+                  <Select<AddressSelectOption>
+                    inputId="register-address-district"
+                    instanceId="register-address-district"
+                    options={districtOptions}
+                    value={
+                      addressDistrict
+                        ? { value: addressDistrict, label: addressDistrict }
+                        : null
                     }
-                  }}
-                  placeholder="กรอกจังหวัด"
-                  required
-                  onBlur={() => {
-                    setTouchedFields((prev) => ({ ...prev, province: true }));
-                    setFieldErrors((prev) => ({
-                      ...prev,
-                      province: validateField('province', province),
-                    }));
-                  }}
-                  error={touchedFields.province ? fieldErrors.province : ''}
+                    onChange={(selected) => {
+                      const value = selected?.value ?? '';
+                      setAddressDistrict(value);
+                      setAddressSubDistrict('');
+                      setAddressPostalCode('');
+                      if (touchedFields.addressDistrict) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          addressDistrict: value.trim()
+                            ? ''
+                            : isBangkok
+                              ? 'กรุณาเลือกเขต'
+                              : 'กรุณาเลือกอำเภอ/เขต',
+                        }));
+                      }
+                    }}
+                    onBlur={() => {
+                      setTouchedFields((prev) => ({ ...prev, addressDistrict: true }));
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        addressDistrict: validateField('addressDistrict', addressDistrict),
+                      }));
+                    }}
+                    placeholder={isBangkok ? 'เลือกเขต' : 'เลือกอำเภอ/เขต'}
+                    classNamePrefix="react-select"
+                    isSearchable
+                    isClearable
+                    isDisabled={!selectedProvince}
+                  />
+                  {touchedFields.addressDistrict && fieldErrors.addressDistrict && (
+                    <p className="text-xs text-destructive">{fieldErrors.addressDistrict}</p>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="register-address-sub-district" className="text-sm font-medium text-foreground">
+                    ตำบล/แขวง
+                  </label>
+                  <Select<AddressSelectOption>
+                    inputId="register-address-sub-district"
+                    instanceId="register-address-sub-district"
+                    options={subDistrictOptions}
+                    value={
+                      addressSubDistrict
+                        ? { value: addressSubDistrict, label: addressSubDistrict }
+                        : null
+                    }
+                    onChange={(selected) => {
+                      const value = selected?.value ?? '';
+                      const postalCode = value
+                        ? getPostalCodeForSubDistrict(value, selectedDistrict?.id)
+                        : undefined;
+                      setAddressSubDistrict(value);
+                      setAddressPostalCode(postalCode ?? '');
+                    }}
+                    placeholder="เลือกตำบล/แขวง"
+                    classNamePrefix="react-select"
+                    isSearchable
+                    isClearable
+                    isDisabled={!selectedDistrict}
+                  />
+                </div>
+
+                <Input
+                  label="รหัสไปรษณีย์"
+                  value={addressPostalCode}
+                  onChange={() => {}}
+                  disabled
+                  placeholder="เลือกตำบล/แขวงเพื่อเติมอัตโนมัติ"
                 />
-              )}
+              </div>
             </div>
 
             <div className="mb-5">

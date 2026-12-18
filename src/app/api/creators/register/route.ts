@@ -8,6 +8,7 @@ import {
   resolveThLabelsFromIds,
   type CreatorCategoryRow,
 } from '@/modules/utils/creatorCategoryLookup';
+import { lineIdError, normalizeLineId } from '@/modules/utils/line-id';
 
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -120,6 +121,30 @@ export async function POST(request: NextRequest) {
       pageant_year = Number.isFinite(n) ? n : null;
     }
 
+    const optionalText = (value: unknown): string | null => {
+      if (typeof value !== 'string') return null;
+      const trimmed = value.trim();
+      return trimmed || null;
+    };
+
+    const lineId = normalizeLineId(optionalText(creator.lineId)) || null;
+    const invalidLineId = lineIdError(lineId);
+    if (invalidLineId) {
+      return NextResponse.json({ error: invalidLineId }, { status: 400 });
+    }
+
+    const addressProvince = optionalText(creator.addressProvince);
+    const addressDistrict = optionalText(creator.addressDistrict);
+    if (!addressProvince) {
+      return NextResponse.json({ error: 'กรุณาเลือกจังหวัด' }, { status: 400 });
+    }
+    if (!addressDistrict) {
+      return NextResponse.json(
+        { error: addressProvince === 'กรุงเทพมหานคร' ? 'กรุณาเลือกเขต' : 'กรุณาเลือกอำเภอ/เขต' },
+        { status: 400 },
+      );
+    }
+
     const { error } = await supabaseAdmin.from('profiles').upsert(
       {
         id,
@@ -128,8 +153,17 @@ export async function POST(request: NextRequest) {
         lastname: typeof creator.lastName === 'string' ? creator.lastName : null,
         dob: typeof creator.dob === 'string' ? creator.dob : null,
         phone: phone || null,
-        base_location: typeof creator.baseLocation === 'string' ? creator.baseLocation : null,
-        province: typeof creator.province === 'string' ? creator.province : null,
+        line_id: lineId,
+        base_location: optionalText(creator.baseLocation) ?? addressProvince,
+        province: optionalText(creator.province),
+        address_house_no: optionalText(creator.addressHouseNo),
+        address_village: optionalText(creator.addressVillage),
+        address_soi: optionalText(creator.addressSoi),
+        address_road: optionalText(creator.addressRoad),
+        address_sub_district: optionalText(creator.addressSubDistrict),
+        address_district: addressDistrict,
+        address_province: addressProvince,
+        address_postal_code: optionalText(creator.addressPostalCode),
         type: typeof creator.type === 'string' ? creator.type : null,
         pageant_year,
         category: categoryThLabels.length > 0 ? categoryThLabels[0] : null,
