@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.35.0](https://github.com/kritsadaskt/asw-creatorclub/compare/v2.34.1...v2.35.0) (2026-12-18)
+
+
+### Features
+
+* let creators share a Line ID and their current address ([819b151](https://github.com/kritsadaskt/asw-creatorclub/commit/819b1517f7fac0931b94565821a0c1e4b1c3ed09))
+
 ### [2.34.1](https://github.com/kritsadaskt/asw-creatorclub/compare/v2.34.0...v2.34.1) (2026-12-14)
 
 ## [2.34.0](https://github.com/kritsadaskt/asw-creatorclub/compare/v2.33.0...v2.34.0) (2026-11-23)
