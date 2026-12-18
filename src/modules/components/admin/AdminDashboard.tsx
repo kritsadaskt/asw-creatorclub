@@ -34,8 +34,8 @@ import {
   SendHorizontal,
   UserRound,
 } from 'lucide-react';
-import { FaFacebook, FaFileExcel, FaInstagram, FaTiktok, FaYoutube, FaXTwitter } from 'react-icons/fa6';
-import { FaPhone } from 'react-icons/fa6';
+import { FaFacebook, FaFileExcel, FaInstagram, FaPhone, FaTiktok, FaYoutube, FaXTwitter } from 'react-icons/fa6';
+import { SiLine } from 'react-icons/si';
 import { BASE_PATH } from '@/lib/publicPath';
 import { formatStatsSyncedAtBangkok } from '@/lib/format-stats-synced-at';
 import { formatGenericErrorToast } from '../../utils/toast-error';
@@ -131,6 +131,45 @@ function socialList(
 function isAswHouseholdType(typeRaw: string | undefined): boolean {
   const type = (typeRaw ?? '').trim().toLowerCase();
   return type === 'asw_household' || type === 'asw_houshold';
+}
+
+/** Completed years from a stored birth date (`YYYY-MM-DD` or ISO datetime), using the local calendar. */
+function ageFromDob(dob: string | undefined): number | null {
+  if (!dob) return null;
+  const match = dob.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const birth = new Date(year, month, day);
+  if (
+    Number.isNaN(birth.getTime()) ||
+    birth.getFullYear() !== year ||
+    birth.getMonth() !== month ||
+    birth.getDate() !== day
+  ) {
+    return null;
+  }
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const monthDiff = today.getMonth() - birth.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
+    age -= 1;
+  }
+  if (age < 0 || age > 150) return null;
+  return age;
+}
+
+function formatDobLabel(dob: string | undefined): string | null {
+  const match = dob?.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return null;
+  const birth = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (Number.isNaN(birth.getTime())) return null;
+  return birth.toLocaleDateString('th-TH', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
 }
 
 const PROFILE_ANALYST_PLATFORM_LABELS: Record<string, string> = {
@@ -698,6 +737,7 @@ export function AdminDashboard() {
         นามสกุล: creator.lastName ?? '',
         อีเมล: creator.email,
         เบอร์โทร: creator.phone || '',
+        'Line ID': creator.lineId ?? '',
         สถานะ: approvalStatusLabel(creator.approvalStatus),
         ประเภท: CreatorTypeNameByKey(creator.type ?? '') || '',
         หมวดหมู่: creator.categories?.join(', ') ?? '',
@@ -1011,7 +1051,10 @@ export function AdminDashboard() {
     return `${names[0]} +${names.length - 1}`;
   };
 
-  const renderCreatorProfileFields = (creator: CreatorProfile) => (
+  const renderCreatorProfileFields = (creator: CreatorProfile) => {
+    const creatorAge = ageFromDob(creator.dob);
+    const creatorBirthLabel = formatDobLabel(creator.dob);
+    return (
     <>
       <div className="flex justify-center mb-2">
         {getProfileImageUrl(creator) ? (
@@ -1040,6 +1083,20 @@ export function AdminDashboard() {
       </div>
 
       <div>
+        <label className="text-muted-foreground">อายุ</label>
+        {creatorAge === null ? (
+          <p className="text-muted-foreground">ยังไม่มีข้อมูล</p>
+        ) : (
+          <p className="text-foreground">
+            {creatorAge} ปี
+            {creatorBirthLabel ? (
+              <span className="text-muted-foreground"> · เกิด {creatorBirthLabel}</span>
+            ) : null}
+          </p>
+        )}
+      </div>
+
+      <div>
         <label className="text-muted-foreground">อีเมล</label>
         <p className="text-foreground flex items-center gap-2">
           <MailIcon className="w-4 h-4 text-primary" />
@@ -1053,6 +1110,25 @@ export function AdminDashboard() {
           <FaPhone className="w-4 h-4 text-primary" />
           <a href={`tel:${creator.phone}`} className="text-primary hover:underline">{creator.phone}</a>
         </p>
+      </div>
+
+      <div>
+        <label className="text-muted-foreground">Line ID</label>
+        {creator.lineId ? (
+          <p className="text-foreground flex items-center gap-2">
+            <SiLine className="w-4 h-4 text-[#06C755]" />
+            <a
+              href={`https://line.me/ti/p/~${encodeURIComponent(creator.lineId)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary hover:underline"
+            >
+              {creator.lineId}
+            </a>
+          </p>
+        ) : (
+          <p className="text-muted-foreground">ยังไม่มีข้อมูล</p>
+        )}
       </div>
 
       <div>
@@ -1214,7 +1290,8 @@ export function AdminDashboard() {
         </p>
       </div>
     </>
-  );
+    );
+  };
 
   return (
     <div className="container mx-auto p-6">

@@ -41,6 +41,7 @@ import {
   FaXTwitter,
   FaYoutube,
 } from 'react-icons/fa6';
+import { SiLine } from 'react-icons/si';
 import { CreatorBadge } from '../ui/creator-badge';
 import { CreatorTypeNameByKey } from '../ui/utils';
 import { ImageWithFallback } from '../figma/ImageWithFallback';
@@ -1171,6 +1172,24 @@ export function EventManagement() {
                       {selectedCreator.phone || '-'}
                     </a>
                   </p>
+                </div>
+                <div>
+                  <label className="text-muted-foreground">Line ID</label>
+                  {selectedCreator.lineId ? (
+                    <p className="flex items-center gap-2 text-foreground">
+                      <SiLine className="h-4 w-4 text-[#06C755]" />
+                      <a
+                        href={`https://line.me/ti/p/~${encodeURIComponent(selectedCreator.lineId)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-primary hover:underline"
+                      >
+                        {selectedCreator.lineId}
+                      </a>
+                    </p>
+                  ) : (
+                    <p className="text-muted-foreground">ยังไม่มีข้อมูล</p>
+                  )}
                 </div>
                 <div>
                   <label className="text-muted-foreground">ที่อยู่ปัจจุบัน</label>

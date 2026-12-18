@@ -48,6 +48,7 @@ import {
   BOOTCAMP_MISSION_PATH,
 } from '../event/bootcamp-survey';
 import { stripHtmlTags } from '../../utils/strip-html-tags';
+import { lineIdError, normalizeLineId } from '../../utils/line-id';
 
 interface CreatorProfileProps {
   creatorId: string;
@@ -203,9 +204,20 @@ export function CreatorProfile({ creatorId }: CreatorProfileProps) {
       return;
     }
 
+    const invalidLineId = lineIdError(profile.lineId);
+    if (invalidLineId) {
+      toast.error(invalidLineId);
+      return;
+    }
+
     try {
       setSaving(true);
-      await saveCreator(profile);
+      const nextProfile = {
+        ...profile,
+        lineId: normalizeLineId(profile.lineId) || undefined,
+      };
+      await saveCreator(nextProfile);
+      setProfile(nextProfile);
       setIsEditing(false);
       setShowSocialSubmitErrors(false);
       toast.success('บันทึกข้อมูลสำเร็จ!');
@@ -526,6 +538,15 @@ export function CreatorProfile({ creatorId }: CreatorProfileProps) {
                   disabled={!isEditing}
                   placeholder="กรอกเบอร์โทรศัพท์"
                   required
+                />
+
+                <Input
+                  label="Line ID"
+                  value={profile.lineId || ''}
+                  onChange={(value) => setProfile({ ...profile, lineId: value || undefined })}
+                  disabled={!isEditing}
+                  placeholder="เช่น yourlineid"
+                  error={isEditing ? lineIdError(profile.lineId) : ''}
                 />
 
                 <Input
