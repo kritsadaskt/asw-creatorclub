@@ -20,6 +20,8 @@ export type AdminAffiliateSubmittedPostLinkRow = {
   creatorId: string;
   displayName: string;
   inviteType: string;
+  /** Thai category labels for the creator, joined for display and CSV export. */
+  categories: string;
   campaignName: string;
   affiliateUrl: string;
   postLinks: string[];

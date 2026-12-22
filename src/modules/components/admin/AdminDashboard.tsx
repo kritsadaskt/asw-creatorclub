@@ -479,6 +479,7 @@ export function AdminDashboard() {
               creatorId: typeof row.creatorId === 'string' ? row.creatorId : '',
               displayName: typeof row.displayName === 'string' ? row.displayName : '—',
               inviteType: typeof row.inviteType === 'string' ? row.inviteType : '',
+              categories: typeof row.categories === 'string' ? row.categories : '',
               campaignName: typeof row.campaignName === 'string' ? row.campaignName : '—',
               affiliateUrl: typeof row.affiliateUrl === 'string' ? row.affiliateUrl : '',
               postLinks: Array.isArray(row.postLinks)

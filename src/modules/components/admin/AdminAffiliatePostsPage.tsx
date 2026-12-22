@@ -50,6 +50,10 @@ export function AdminAffiliatePostsPage() {
                 typeof (row as { inviteType?: string }).inviteType === 'string'
                   ? (row as { inviteType: string }).inviteType
                   : '',
+              categories:
+                typeof (row as { categories?: string }).categories === 'string'
+                  ? (row as { categories: string }).categories
+                  : '',
               campaignName:
                 typeof (row as { campaignName?: string }).campaignName === 'string'
                   ? (row as { campaignName: string }).campaignName
