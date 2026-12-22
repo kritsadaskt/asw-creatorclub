@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.36.0](https://github.com/kritsadaskt/asw-creatorclub/compare/v2.35.0...v2.36.0) (2026-12-22)
+
+
+### Features
+
+* include creator category in submitted post CSV export ([ce695de](https://github.com/kritsadaskt/asw-creatorclub/commit/ce695dea1839c00688be622fe397a1fc2af8cb4e))
+
 ## [2.35.0](https://github.com/kritsadaskt/asw-creatorclub/compare/v2.34.1...v2.35.0) (2026-12-18)
 
 
