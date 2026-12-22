@@ -11,6 +11,12 @@ import { isShlinkConfigured } from '@/lib/shlink-server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { isTinyurlConfigured, parseShortlinkAlias } from '@/lib/tinyurl-server';
 import { getServerSession } from '@/modules/utils/auth';
+import {
+  buildCreatorCategoryMaps,
+  resolveIdsFromLabels,
+  resolveThLabelsFromIds,
+  type CreatorCategoryRow,
+} from '@/modules/utils/creatorCategoryLookup';
 import type {
   AdminAffiliateReportsResponse,
   AdminAffiliateSubmittedPostLinkRow,
@@ -89,6 +95,27 @@ function displayNameFromProfile(name: string | null | undefined, lastname: strin
   const l = (lastname ?? '').trim();
   if (n && l) return `${n} ${l}`;
   return n || l || '—';
+}
+
+function stringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => (typeof item === 'string' || typeof item === 'number' ? String(item).trim() : ''))
+    .filter((item) => item.length > 0);
+}
+
+function categoryLabelFromProfile(
+  categoryIds: unknown,
+  categories: unknown,
+  maps: ReturnType<typeof buildCreatorCategoryMaps>,
+): string {
+  const legacy = stringList(categories);
+  let ids = stringList(categoryIds);
+  if (ids.length === 0 && legacy.length > 0) {
+    ids = resolveIdsFromLabels(legacy, maps);
+  }
+  const thLabels = ids.length > 0 ? resolveThLabelsFromIds(ids, maps) : [];
+  return (thLabels.length > 0 ? thLabels : legacy).join(', ');
 }
 
 export async function GET(request: NextRequest) {
@@ -198,19 +225,43 @@ export async function GET(request: NextRequest) {
     const submittedCreatorIds = [...new Set(submittedDraft.map((d) => d.creatorId))];
     const submittedPostNameById = new Map<string, string>();
     const submittedPostInviteTypeById = new Map<string, string>();
+    const submittedPostCategoriesById = new Map<string, string>();
     if (submittedCreatorIds.length > 0) {
+      const { data: categoryRows, error: categoryError } = await supabaseAdmin
+        .from('creator_categories')
+        .select('id, th_label, en_label');
+      if (categoryError) {
+        console.error('affiliate-reports creator_categories:', categoryError);
+      }
+      const categoryMaps = buildCreatorCategoryMaps((categoryRows ?? []) as CreatorCategoryRow[]);
+
       const { data: submittedProfiles, error: submittedProfError } = await fetchRowsByIds(
         submittedCreatorIds,
-        (chunk) => supabaseAdmin.from('profiles').select('id, name, lastname, type').in('id', chunk),
+        (chunk) =>
+          supabaseAdmin
+            .from('profiles')
+            .select('id, name, lastname, type, category_ids, categories')
+            .in('id', chunk),
       );
 
       if (submittedProfError) {
         console.error('affiliate-reports profiles (submitted posts):', submittedProfError);
       } else {
         for (const p of submittedProfiles) {
-          const r = p as { id: string; name?: string | null; lastname?: string | null; type?: string | null };
+          const r = p as {
+            id: string;
+            name?: string | null;
+            lastname?: string | null;
+            type?: string | null;
+            category_ids?: unknown;
+            categories?: unknown;
+          };
           submittedPostNameById.set(r.id, displayNameFromProfile(r.name, r.lastname));
           submittedPostInviteTypeById.set(r.id, (r.type ?? '').trim());
+          submittedPostCategoriesById.set(
+            r.id,
+            categoryLabelFromProfile(r.category_ids, r.categories, categoryMaps),
+          );
         }
       }
     }
@@ -241,6 +292,7 @@ export async function GET(request: NextRequest) {
         creatorId: d.creatorId,
         displayName: submittedPostNameById.get(d.creatorId) ?? d.creatorId.slice(0, 8),
         inviteType: submittedPostInviteTypeById.get(d.creatorId) ?? '',
+        categories: submittedPostCategoriesById.get(d.creatorId) ?? '',
         campaignName: d.campaignName,
         affiliateUrl: d.affiliateUrl,
         postLinks: d.postLinks,
